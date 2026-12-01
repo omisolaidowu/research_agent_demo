@@ -37,53 +37,6 @@ def extract_webpage(url: str) -> str:
         return "No readable page text was found."
 
 
-@tool
-def search_local_files(query: str) -> str:
-    """Find relevant local documents by filename or content."""
-    root = Path("documents").expanduser()
-    if not root.is_dir():
-        return "Directory not found."
-
-    terms = {t for t in re.findall(r"\w+", query.lower()) if len(t) > 2}
-    matches = []
-
-    for path in root.rglob("*"):
-        if path.suffix.lower() not in {".pdf", ".md", ".txt"}:
-            continue
-
-        try:
-            content = (
-                "\n".join(p.extract_text() or "" for p in PdfReader(path).pages)
-                if path.suffix.lower() == ".pdf"
-                else path.read_text(encoding="utf-8", errors="replace")
-            )
-
-            excerpts = [
-                line.strip()
-                for line in content.splitlines()
-                if any(term in line.lower() for term in terms)
-            ]
-
-            score = sum(t in path.stem.lower() for t in terms) * 10 + len(excerpts)
-
-            if score:
-                matches.append((score, path, excerpts[:6]))
-
-        except Exception:
-            continue
-
-    matches.sort(key=lambda x: x[0], reverse=True)
-
-    return (
-        "\n\n".join(
-            f"Source: {path.relative_to(root)}\n"
-            + "\n".join(f"- {line[:500]}" for line in excerpts)
-            for _, path, excerpts in matches[:5]
-        )
-        or "No matching documents found."
-    )
-
-
 # read the request classifier prompt
 CLASSIFIER_PATH = Path(__file__).with_name("REQUEST_CLASSIFIER.md")
 CLASSIFIER_PROMPT = CLASSIFIER_PATH.read_text(encoding="utf-8").strip()
@@ -122,7 +75,10 @@ def main() -> None:
     # create the research agent
     agent = create_agent(
         model,
-        [web_search, extract_webpage, search_local_files],
+        [
+            web_search,
+            extract_webpage,
+        ],
         system_prompt=RESEARCH_SKILL,
         checkpointer=InMemorySaver(),
     )
